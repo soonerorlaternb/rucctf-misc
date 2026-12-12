@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流量还原器 · Misc 第三课</title>
+<style>
+  :root { --red:#9A2D3C; --blue:#345676; --green:#24674C; --purple:#704678; --ink:#222228; --muted:#5d6273;
+          --line:#d0d5dd; --soft:#f4f6f9; --tred:#f7e5e8; --tblue:#e5eef9; --tgreen:#e0f0e7; --tgold:#fff3c4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.6 "Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { padding:18px 28px 10px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:24px; color:var(--red); }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  main { padding:16px 28px 40px; max-width:1200px; }
+  nav { display:flex; gap:6px; margin:4px 0 0; border-bottom:2px solid var(--line); }
+  nav button { border:0; background:none; padding:8px 16px; font:inherit; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; }
+  nav button.on { color:var(--red); border-bottom-color:var(--red); font-weight:bold; }
+  .tab { display:none; padding-top:14px; }
+  .tab.on { display:block; }
+  .box { border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin:10px 0; }
+  .box h3 { margin:0 0 8px; font-size:16px; color:var(--blue); }
+  .ok { color:var(--green); font-weight:bold; } .bad { color:var(--red); font-weight:bold; }
+  .note { color:var(--muted); font-size:13px; }
+  pre, .mono, textarea { font-family:Consolas,"Courier New",monospace; font-size:13px; }
+  pre { background:var(--soft); border:1px solid var(--line); border-radius:4px; padding:8px 10px; overflow:auto; max-height:360px; margin:6px 0; white-space:pre-wrap; word-break:break-all; }
+  textarea { width:100%; height:130px; border:1px solid var(--line); border-radius:4px; padding:6px 8px; }
+  .drop { border:2px dashed var(--line); border-radius:6px; padding:8px; background:var(--soft); }
+  .drop.over { border-color:var(--blue); background:var(--tblue); }
+  table { border-collapse:collapse; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:3px 8px; text-align:left; }
+  th { background:var(--blue); color:#fff; font-weight:normal; position:sticky; top:0; }
+  td.mono { white-space:nowrap; }
+  button.act { font:inherit; font-size:13px; padding:4px 12px; margin:2px 4px 2px 0; border:1px solid var(--blue); background:var(--tblue); color:var(--blue); border-radius:4px; cursor:pointer; }
+  button.act:hover { background:#d4e3f5; }
+  input[type=number], select { font:inherit; font-size:13px; padding:3px 6px; border:1px solid var(--line); border-radius:4px; }
+  canvas { border:1px solid var(--line); max-width:100%; background:#fff; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .scroll { max-height:320px; overflow:auto; }
+  .result { font-size:20px; font-family:Consolas,"Courier New",monospace; background:var(--tgold); border:1px solid #e8d48a; border-radius:4px; padding:8px 12px; white-space:pre-wrap; word-break:break-all; min-height:44px; }
+  .k { display:inline-block; padding:0 5px; margin:0 1px; border:1px solid #b9c2cf; border-radius:3px; background:#fff; font-size:12px; color:var(--blue); }
+  .steps { margin:4px 0 0 18px; padding:0; font-size:13px; color:var(--muted); }
+  .hl { background:var(--tgreen); }
+</style>
+</head>
+<body>
+<header>
+  <h1>流量还原器</h1>
+  <p>Misc 第三课配套 · 离线网页 · 数据只在本机浏览器里处理，不联网、不上传</p>
+</header>
+<main>
+  <div class="box">
+    <h3>先从 Wireshark 里把数据拿出来</h3>
+    <ol class="steps">
+      <li>在分组详情里找到要的字段（USB 题是 <b>Leftover Capture Data</b>），右键 → <b>应用为列</b>。</li>
+      <li>需要的话先在显示过滤器里过滤（例如 <span class="mono">icmp.type==8</span>）。</li>
+      <li><b>文件 → 导出分组解析结果 → CSV</b>，把导出的文件拖到下面的框里；也可以直接粘贴一列数据（每行一个）。</li>
+      <li>会用命令行的同学也可以用 tshark：<span class="mono">tshark -r key.pcap -T fields -e usb.capdata &gt; data.txt</span></li>
+    </ol>
+  </div>
+  <nav id="tabs">
+    <button data-t="kbd" class="on">① USB 键盘</button>
+    <button data-t="mouse">② USB 鼠标</button>
+    <button data-t="num">③ 数字转字符</button>
+  </nav>
+
+  <!-- ① keyboard -->
+  <section class="tab on" id="t-kbd">
+    <div class="box">
+      <h3>输入数据</h3>
+      <div class="drop" data-for="kin"><textarea id="kin" placeholder="粘贴 Leftover Capture Data（每行 8 个字节，例如 0000090000000000），或把 CSV / txt 文件拖到这里"></textarea>
+        <div class="row"><input type="file" class="filein" data-for="kin" accept=".csv,.txt,text/*">
+          <button class="act" id="kgo">还原按键</button>
+          <label><input type="checkbox" id="kbs" checked> 退格（<span class="k">⌫</span>）直接删掉前一个字符</label>
+          <label><input type="checkbox" id="kshow"> 结果里显示 Enter、Tab 等特殊键</label></div>
+      </div>
+      <div id="kinfo" class="note"></div>
+    </div>
+    <div class="box"><h3>还原结果</h3><div class="result" id="kout"></div><div id="kextra" class="note"></div></div>
+    <div class="box"><h3>逐条解读（看懂 8 个字节）</h3>
+      <div class="note">键盘每次状态变化发 8 个字节：第 1 字节是修饰键（Ctrl、Shift、Alt、Win 各占一位），第 2 字节保留，第 3–8 字节是当前按住的键的编号（HID 码，不是 ASCII）。全 0 表示松开。</div>
+      <div class="scroll"><table id="ktab"></table></div>
+    </div>
+  </section>
+
+  <!-- ② mouse -->
+  <section class="tab" id="t-mouse">
+    <div class="box">
+      <h3>输入数据</h3>
+      <div class="drop" data-for="min"><textarea id="min" placeholder="粘贴 Leftover Capture Data（鼠标每行 4 个字节，例如 00020400），或把 CSV / txt 文件拖到这里"></textarea>
+        <div class="row"><input type="file" class="filein" data-for="min" accept=".csv,.txt,text/*">
+          <button class="act" id="mgo">画轨迹</button>
+          数据从第 <select id="moff"><option value="0" selected>1</option><option value="1">2</option></select> 个字节开始（书中格式从第 1 个字节开始；有的鼠标第 1 个字节是报告编号，就选 2）</div>
+      </div>
+      <div id="minfo" class="note"></div>
+    </div>
+    <div class="box"><h3>按键统计</h3><div id="mstat" class="note">画轨迹后显示。</div></div>
+    <div class="box"><h3>轨迹</h3>
+      <div class="row">只画按着 <select id="mbtn"><option value="all">所有移动</option></select> 时的点
+        <label><input type="checkbox" id="mline"> 相邻的点连成线</label>
+        <label><input type="checkbox" id="mflipx"> 左右翻转</label>
+        <label><input type="checkbox" id="mflipy"> 上下翻转</label>
+        点大小 <select id="mdot"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+        <button class="act" id="mpng">下载图片</button></div>
+      <canvas id="mcv" width="900" height="420"></canvas>
+      <div id="mrange" class="note"></div>
+    </div>
+    <div class="box"><h3>逐条解读（看懂 4 个字节）</h3>
+      <div class="note">第 1 字节：按键（1 左键、2 右键、4 中键，可以叠加）；第 2、3 字节：这一次向右、向下移动了多少，是<b>有符号数</b>（大于 127 要减 256，例如 FD = −3 表示向左 3）；第 4 字节：滚轮。把每次的移动量从起点开始一路相加，就是鼠标走过的位置。</div>
+      <div class="scroll"><table id="mtab"></table></div>
+    </div>
+  </section>
+
+  <!-- ③ numbers -->
+  <section class="tab" id="t-num">
+    <div class="box">
+      <h3>输入数据</h3>
+      <div class="drop" data-for="nin"><textarea id="nin" placeholder="粘贴一串十进制数字（空格、逗号、换行分隔都行），或把 Wireshark 导出的 CSV 拖到这里再选列"></textarea>
+        <div class="row"><input type="file" class="filein" data-for="nin" accept=".csv,.txt,text/*">
+          <span id="ncolwrap" style="display:none">使用 CSV 的列 <select id="ncol"></select></span>
+          每个数加上 <input type="number" id="noff" value="0" style="width:80px">
+          <button class="act" data-off="-42">−42（以太网帧长 → ICMP 数据长度）</button>
+          <button class="act" data-off="-28">−28（IP 总长 → ICMP 数据长度）</button>
+          <button class="act" data-off="0">不加减</button>
+          <button class="act" id="ngo">转换</button></div>
+      </div>
+      <div id="ninfo" class="note"></div>
+    </div>
+    <div class="box"><h3>按 ASCII 转成字符</h3><div class="result" id="nout"></div>
+      <div class="row"><button class="act" id="nb64">把结果当 Base64 解码</button><button class="act" id="nhex">把结果当十六进制解码</button></div>
+      <pre id="ndec">（解码结果）</pre></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+
+// ---------- tabs, file input, drag & drop
+document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "t-" + b.dataset.t));
+});
+function loadInto(id, file) {
+  const r = new FileReader();
+  r.onload = () => { $(id).value = r.result; $(id).dispatchEvent(new Event("input")); };
+  r.readAsText(file);
+}
+document.querySelectorAll(".filein").forEach((inp) => inp.onchange = () => inp.files[0] && loadInto(inp.dataset.for, inp.files[0]));
+document.querySelectorAll(".drop").forEach((d) => {
+  d.addEventListener("dragover", (e) => { e.preventDefault(); d.classList.add("over"); });
+  d.addEventListener("dragleave", () => d.classList.remove("over"));
+  d.addEventListener("drop", (e) => { e.preventDefault(); d.classList.remove("over"); if (e.dataTransfer.files[0]) loadInto(d.dataset.for, e.dataTransfer.files[0]); });
+});
+
+// ---------- CSV / text parsing
+function parseCSV(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim() !== ""));
+}
+const looksCSV = (text) => /^\s*"[^"\n]*"\s*,/.test(text);
+const cleanHex = (s) => s.replace(/[:\s-]/g, "");
+const isHex = (s) => { const h = cleanHex(s); return h.length >= 2 && h.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(h); };
+
+// Returns a list of byte arrays, one per packet that carries data.
+function readHexRows(text, minLen) {
+  let cells;
+  if (looksCSV(text)) {
+    const rows = parseCSV(text), head = rows[0].map((h) => h.toLowerCase());
+    let col = head.findIndex((h) => /capture data|capdata|hid data|usbhid|data/.test(h));
+    if (col < 0) {  // pick the column where most rows are long hex strings
+      let best = -1, bestN = 0;
+      for (let c = 0; c < head.length; c++) {
+        const n = rows.slice(1).filter((r) => r[c] && isHex(r[c]) && cleanHex(r[c]).length >= minLen * 2).length;
+        if (n > bestN) { best = c; bestN = n; }
+      }
+      col = best;
+    }
+    if (col < 0) return { rows: [], note: "CSV 里没找到十六进制数据列。请先把 Leftover Capture Data 应用为列再导出。" };
+    cells = rows.slice(1).map((r) => r[col] || "");
+    return { rows: cells.filter(isHex).map(toBytes).filter((b) => b.length >= minLen), note: `从 CSV 的“${rows[0][col]}”列读取。` };
+  }
+  cells = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l);
+  const toks = cells.map((l) => { const parts = l.split(/[\s,\t]+/).filter(isHex); return parts.length ? parts[parts.length - 1] : ""; });
+  return { rows: toks.filter((t) => t).map(toBytes).filter((b) => b.length >= minLen), note: "按行读取。" };
+}
+function toBytes(s) { const h = cleanHex(s), out = []; for (let i = 0; i < h.length; i += 2) out.push(parseInt(h.substr(i, 2), 16)); return out; }
+
+// ---------- ① keyboard (USB HID usage page 0x07)
+const KEYS = {};
+"abcdefghijklmnopqrstuvwxyz".split("").forEach((c, i) => KEYS[0x04 + i] = [c, c.toUpperCase()]);
+"1234567890".split("").forEach((c, i) => KEYS[0x1e + i] = [c, "!@#$%^&*()"[i]]);
+Object.assign(KEYS, { 0x28: ["\n", "\n", "Enter"], 0x29: ["", "", "Esc"], 0x2a: ["", "", "⌫"], 0x2b: ["\t", "\t", "Tab"], 0x2c: [" ", " "],
+  0x2d: ["-", "_"], 0x2e: ["=", "+"], 0x2f: ["[", "{"], 0x30: ["]", "}"], 0x31: ["\\", "|"], 0x32: ["#", "~"], 0x33: [";", ":"], 0x34: ["'", '"'],
+  0x35: ["`", "~"], 0x36: [",", "<"], 0x37: [".", ">"], 0x38: ["/", "?"], 0x39: ["", "", "CapsLock"], 0x4c: ["", "", "Delete"],
+  0x4f: ["", "", "→"], 0x50: ["", "", "←"], 0x51: ["", "", "↓"], 0x52: ["", "", "↑"],
+  0x54: ["/", "/"], 0x55: ["*", "*"], 0x56: ["-", "-"], 0x57: ["+", "+"], 0x58: ["\n", "\n", "小键盘 Enter"], 0x62: ["0", "0"], 0x63: [".", "."] });
+for (let i = 0; i < 9; i++) KEYS[0x59 + i] = [String(i + 1), String(i + 1)];
+for (let i = 0; i < 12; i++) KEYS[0x3a + i] = ["", "", "F" + (i + 1)];
+const MODS = [[0x01, "左Ctrl"], [0x02, "左Shift"], [0x04, "左Alt"], [0x08, "左Win"], [0x10, "右Ctrl"], [0x20, "右Shift"], [0x40, "右Alt"], [0x80, "右Win"]];
+
+function decodeKeyboard(rows, applyBS, showSpecial) {
+  let prev = [], caps = false;
+  const out = [], table = [], extra = [];
+  rows.forEach((b, idx) => {
+    const mod = b[0], keys = b.slice(2, 8).filter((k) => k > 1);
+    const modNames = MODS.filter(([m]) => mod & m).map(([, n]) => n);
+    const shift = !!(mod & 0x22), ctrl = !!(mod & 0x11), alt = !!(mod & 0x44), win = !!(mod & 0x88);
+    const fresh = keys.filter((k) => !prev.includes(k));
+    const got = [];
+    for (const k of fresh) {
+      const e = KEYS[k];
+      let label;
+      if (!e) { label = `<0x${hex2(k)}>`; out.push({ t: label, special: true }); got.push(label); continue; }
+      if (k === 0x39) caps = !caps;
+      let ch = shift ? e[1] : e[0];
+      if (k >= 0x04 && k <= 0x1d && caps) ch = shift ? e[0] : e[1];
+      if ((ctrl || alt || win) && e[0]) {
+        label = `<${[ctrl && "Ctrl", alt && "Alt", win && "Win"].filter(Boolean).join("+")}+${(e[2] || e[0]).toUpperCase()}>`;
+        out.push({ t: label, special: true }); extra.push(`第 ${idx + 1} 条：${label}（组合键，一般不是输入的字符）`);
+      } else if (k === 0x2a) {
+        label = "⌫";
+        if (applyBS) { for (let j = out.length - 1; j >= 0; j--) if (!out[j].special && !out[j].gone) { out[j].gone = true; break; } }
+        else out.push({ t: "<⌫>", special: true });
+      } else if (e[2] && !e[0]) { label = e[2]; out.push({ t: `<${e[2]}>`, special: true, hide: !showSpecial }); }
+      else { label = e[2] ? e[2] : (ch === " " ? "空格" : ch); out.push({ t: showSpecial && e[2] ? `<${e[2]}>${ch === "\n" ? "\n" : ""}` : ch }); }
+      got.push(label);
+    }
+    table.push([idx + 1, b.map(hex2).join(" "), modNames.join("+") || "—", keys.map((k) => hex2(k)).join(" ") || (mod ? "（只按着修饰键）" : "（全部松开）"), got.join(" ") || ""]);
+    prev = keys;
+  });
+  const text = out.filter((o) => !o.gone && !o.hide).map((o) => o.t).join("");
+  return { text, table, extra };
+}
+
+function runKbd() {
+  const { rows, note } = readHexRows($("kin").value, 8);
+  const r8 = rows.filter((b) => b.length === 8);
+  $("kinfo").textContent = `${note} 共 ${rows.length} 条数据，其中 8 字节的 ${r8.length} 条。` + (r8.length < rows.length ? " 长度不是 8 的数据已跳过（可能不是键盘）。" : "");
+  if (!r8.length) { $("kout").textContent = ""; $("ktab").innerHTML = ""; return; }
+  const res = decodeKeyboard(r8, $("kbs").checked, $("kshow").checked);
+  $("kout").textContent = res.text;
+  $("kextra").textContent = res.extra.join("；");
+  $("ktab").innerHTML = "<tr><th>序号</th><th>8 个字节</th><th>修饰键（第 1 字节）</th><th>按住的键（第 3–8 字节）</th><th>新按下 → 字符</th></tr>" +
+    res.table.map((r) => `<tr${r[4] ? ' class="hl"' : ""}><td>${r[0]}</td><td class="mono">${r[1]}</td><td>${r[2]}</td><td class="mono">${r[3]}</td><td class="mono">${esc(String(r[4]))}</td></tr>`).join("");
+}
+$("kgo").onclick = runKbd; $("kbs").onchange = runKbd; $("kshow").onchange = runKbd;
+
+// ---------- ② mouse
+const s8 = (v) => (v > 127 ? v - 256 : v);
+let mouse = null;
+function runMouse() {
+  const off = +$("moff").value;
+  const { rows, note } = readHexRows($("min").value, 3 + off);
+  if (!rows.length) { $("minfo").textContent = note + " 没有读到数据。"; return; }
+  let x = 0, y = 0;
+  const pts = [], tab = [], count = {};
+  rows.forEach((b, i) => {
+    const btn = b[off], dx = s8(b[off + 1]), dy = s8(b[off + 2]);
+    x += dx; y += dy;
+    pts.push({ x, y, btn, i });
+    count[btn] = (count[btn] || 0) + 1;
+    if (i < 400) tab.push(`<tr><td>${i + 1}</td><td class="mono">${b.map(hex2).join(" ")}</td><td>${btnName(btn)}</td><td>${dx}</td><td>${dy}</td><td>(${x}, ${y})</td></tr>`);
+  });
+  mouse = { pts };
+  $("minfo").textContent = `${note} 共 ${rows.length} 条数据。`;
+  const keys = Object.keys(count).map(Number).sort((a, b) => a - b);
+  $("mstat").innerHTML = keys.map((k) => `<span class="k">0x${hex2(k)}</span> ${btnName(k)}：${count[k]} 条`).join("　");
+  const sel = $("mbtn"), keep = sel.value;
+  sel.innerHTML = '<option value="all">所有移动</option>' + keys.filter((k) => k !== 0).map((k) => `<option value="${k}">${btnName(k)}（0x${hex2(k)}）</option>`).join("");
+  sel.value = [...sel.options].some((o) => o.value === keep) && keep !== "all" ? keep : (keys.includes(2) ? "2" : keys.includes(1) ? "1" : "all");
+  $("mtab").innerHTML = "<tr><th>序号</th><th>字节</th><th>按键</th><th>X 移动</th><th>Y 移动</th><th>累加后的位置</th></tr>" + tab.join("") + (rows.length > 400 ? `<tr><td colspan="6">……只列出前 400 条</td></tr>` : "");
+  drawMouse();
+}
+function btnName(b) { if (b === 0) return "不按键"; const n = []; if (b & 1) n.push("左键"); if (b & 2) n.push("右键"); if (b & 4) n.push("中键"); return n.join("+") || "其他"; }
+function drawMouse() {
+  if (!mouse) return;
+  const v = $("mbtn").value, P = mouse.pts.filter((p) => v === "all" || p.btn === +v);
+  const cv = $("mcv"), g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+  if (!P.length) { $("mrange").textContent = "这个按键没有数据。"; return; }
+  const fx = $("mflipx").checked ? -1 : 1, fy = $("mflipy").checked ? -1 : 1;
+  const xs = P.map((p) => p.x * fx), ys = P.map((p) => p.y * fy);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const pad = 20, W = Math.max(1, maxx - minx), H = Math.max(1, maxy - miny);
+  const sc = Math.min((1100 - 2 * pad) / W, (700 - 2 * pad) / H, 3);
+  cv.width = Math.round(W * sc + 2 * pad); cv.height = Math.round(H * sc + 2 * pad);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+  const d = +$("mdot").value, line = $("mline").checked;
+  g.fillStyle = "#1F2A44"; g.strokeStyle = "#1F2A44"; g.lineWidth = d;
+  let last = null;
+  P.forEach((p, k) => {
+    const cx = pad + (xs[k] - minx) * sc, cy = pad + (ys[k] - miny) * sc;
+    if (line && last && p.i === last.i + 1) { g.beginPath(); g.moveTo(last.cx, last.cy); g.lineTo(cx, cy); g.stroke(); }
+    g.fillRect(cx - d / 2, cy - d / 2, d, d);
+    last = { cx, cy, i: p.i };
+  });
+  $("mrange").textContent = `${P.length} 个点；横向范围 ${W}、纵向范围 ${H}（单位：鼠标移动量），按 ${sc.toFixed(2)} 倍缩放。看不出字时试试翻转或换按键。`;
+}
+$("mgo").onclick = runMouse; $("moff").onchange = runMouse;
+["mbtn", "mline", "mflipx", "mflipy", "mdot"].forEach((id) => $(id).onchange = drawMouse);
+$("mpng").onclick = () => { const a = document.createElement("a"); a.href = $("mcv").toDataURL("image/png"); a.download = "mouse.png"; a.click(); };
+
+// ---------- ③ numbers -> characters
+let ncsv = null;
+$("nin").addEventListener("input", () => {
+  const t = $("nin").value;
+  if (looksCSV(t)) {
+    ncsv = parseCSV(t);
+    const head = ncsv[0];
+    $("ncol").innerHTML = head.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join("");
+    const guess = head.findIndex((h) => /^length$|长度|len/i.test(h.trim()));
+    $("ncol").value = String(guess >= 0 ? guess : head.length - 1);
+    $("ncolwrap").style.display = "";
+  } else { ncsv = null; $("ncolwrap").style.display = "none"; }
+});
+function numbers() {
+  if (ncsv) { const c = +$("ncol").value; return ncsv.slice(1).map((r) => (r[c] || "").trim()).filter((v) => /^-?\d+$/.test(v)).map(Number); }
+  return ($("nin").value.match(/-?\d+/g) || []).map(Number);
+}
+let ntext = "";
+function runNum() {
+  const off = +$("noff").value || 0, ns = numbers().map((n) => n + off);
+  const bad = ns.filter((n) => n < 0 || n > 255).length;
+  ntext = ns.map((n) => (n >= 0 && n <= 255 ? String.fromCharCode(n) : "?")).join("");
+  $("nout").textContent = ns.map((n) => (n >= 32 && n < 127 ? String.fromCharCode(n) : n >= 0 && n <= 255 ? `\\x${hex2(n)}` : "?")).join("");
+  const nonp = ns.filter((n) => n < 32 || n >= 127).length;
+  $("ninfo").textContent = `${ns.length} 个数，每个加 ${off}。前几个：${ns.slice(0, 8).join(", ")}${ns.length > 8 ? " …" : ""}。` +
+    (nonp ? ` 有 ${nonp} 个不在可打印范围（32–126）内，检查一下加减的数对不对。` : " 全部是可打印字符。") + (bad ? ` ${bad} 个超出 0–255。` : "");
+  $("ndec").textContent = "（解码结果）";
+}
+$("ngo").onclick = runNum;
+document.querySelectorAll("[data-off]").forEach((b) => b.onclick = () => { $("noff").value = b.dataset.off; runNum(); });
+$("ncol").onchange = runNum;
+$("nb64").onclick = () => {
+  try { const s = atob(ntext.replace(/\s/g, "")); $("ndec").textContent = s.replace(/[^\x09\x0a\x0d\x20-\x7e]/g, (c) => `\\x${hex2(c.charCodeAt(0))}`); }
+  catch (e) { $("ndec").textContent = "不是合法的 Base64：" + e.message; }
+};
+$("nhex").onclick = () => {
+  const h = ntext.replace(/\s/g, "");
+  if (!/^([0-9a-fA-F]{2})+$/.test(h)) { $("ndec").textContent = "不是十六进制串（应只含 0–9、a–f，且长度为偶数）。"; return; }
+  $("ndec").textContent = toBytes(h).map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : `\\x${hex2(c)}`)).join("");
+};
+</script>
+</body>
+</html>
